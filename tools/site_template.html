@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ABAP study guide</title>
+<meta name="claude:search" content="A study website for SAP ABAP interview preparation, with notes on 18 topics, interview question banks, coding exercises, demo programs and code analyses. A hamburger menu opens nested categories down to each page section, and a search box finds any note. It reads like a clean documentation site with red accents and serif headings.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef1);--mut:light-dark(#5a6168,#9aa7ae);--red:#e3120b;--slate:light-dark(#2e6f8e,#7fbfdc);--pan:light-dark(#e3ecf0,#18252c);--line:light-dark(#d5dde1,#26353d);--code:light-dark(#f4f7f8,#0b1215)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.15}
+a{color:var(--slate)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:76px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;height:60px;padding:0 max(12px,env(safe-area-inset-left));background:var(--bg);border-bottom:1px solid var(--line)}
+.ham{width:44px;height:44px;border:0;background:none;border-radius:8px;cursor:pointer;display:grid;place-items:center}
+.ham:hover{background:var(--pan)}
+.ham i{display:block;width:20px;height:2px;background:currentColor;box-shadow:0 -6px 0 currentColor,0 6px 0 currentColor}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-family:"Source Serif 4",Georgia,serif;font-weight:600;font-size:19px;white-space:nowrap}
+.brand b{display:block;width:14px;height:22px;background:var(--red)}
+.srch{margin-left:auto;position:relative;width:min(340px,46vw)}
+.srch input{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--pan);color:var(--ink);padding:0 12px;font-size:16px}
+.res{position:absolute;right:0;top:46px;width:min(440px,92vw);max-height:70vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);display:none}
+.res.on{display:block}
+.res a{display:block;padding:10px 14px;text-decoration:none;color:var(--ink);border-bottom:1px solid var(--line)}
+.res a:hover,.res a:focus{background:var(--pan)}
+.res small{display:block;color:var(--mut);font-size:13px}
+.res p{margin:0;padding:14px;color:var(--mut)}
+@media(max-width:520px){.brand span{display:none}}
+</style>
+<header class="top">
+  <button class="ham" id="ham" aria-label="Open menu" aria-expanded="false" aria-controls="nav"><i></i></button>
+  <a class="brand" href="#home" data-nav="home"><b></b><span>ABAP study guide</span></a>
+  <div class="srch">
+    <input id="q" type="search" placeholder="Search notes…" autocomplete="off" aria-label="Search notes">
+    <div class="res" id="res" role="listbox"></div>
+  </div>
+</header>
+
+<style>
+.wrap{display:flex;min-height:calc(100% - 60px)}
+nav{width:300px;flex:none;border-right:1px solid var(--line);background:var(--bg);overflow-y:auto;height:calc(100vh - 60px);position:sticky;top:60px;padding:12px 8px 40px}
+body.hide nav{display:none}
+nav ul{list-style:none;margin:0;padding:0}
+nav .g>button,nav .row{display:flex;align-items:center;width:100%;min-height:40px;border:0;background:none;text-align:left;border-radius:6px;cursor:pointer}
+nav .g>button{font-weight:600;font-size:14px;padding:0 10px;margin-top:6px}
+nav .g>button:hover,nav .row:hover{background:var(--pan)}
+nav .cnt{margin-left:auto;color:var(--mut);font-weight:400;font-size:13px}
+.chev{width:16px;height:16px;flex:none;transition:transform .15s;margin-right:6px}
+[aria-expanded=true]>.chev{transform:rotate(90deg)}
+nav .sub{display:none;padding-left:12px}
+nav .open>.sub{display:block}
+nav .row a{flex:1;padding:8px 6px 8px 10px;text-decoration:none;color:var(--ink);font-size:14px;line-height:1.35}
+nav .row .x{width:36px;height:36px;border:0;background:none;border-radius:6px;cursor:pointer;display:grid;place-items:center;color:var(--mut)}
+nav .row.act{background:var(--pan)}
+nav .row.act a{color:var(--red);font-weight:600}
+nav .secs{display:none;margin:0 0 6px 16px;border-left:2px solid var(--line)}
+nav .open>.secs{display:block}
+nav .secs a{display:block;padding:6px 10px;font-size:13px;color:var(--mut);text-decoration:none;line-height:1.35}
+nav .secs a:hover{color:var(--ink)}
+nav .done a::after{content:" ✓";color:var(--slate);font-weight:600}
+.home-link{display:block;padding:10px;border-radius:6px;text-decoration:none;color:var(--ink);font-weight:600}
+.home-link:hover{background:var(--pan)}
+.shade{display:none}
+@media(max-width:999px){
+  nav{position:fixed;left:0;top:60px;z-index:40;height:calc(100% - 60px);width:min(86vw,330px);transform:translateX(-102%);transition:transform .2s;box-shadow:4px 0 24px rgba(0,0,0,.2)}
+  body.hide nav{display:block}
+  body.open nav{transform:none}
+  body.open .shade{display:block;position:fixed;inset:60px 0 0;background:rgba(0,0,0,.35);z-index:35}
+}
+</style>
+<div class="wrap">
+<nav id="nav" aria-label="Study material"></nav>
+<div class="shade" id="shade"></div>
+
+<style>
+main{flex:1;padding:0 max(16px,4vw) 80px;max-width:1000px}
+.crumb{margin:28px 0 6px;color:var(--mut);font-size:14px}
+main h1{font-size:clamp(30px,4.5vw,44px);margin:0 0 14px}
+main h2{font-size:clamp(23px,3vw,28px);margin:44px 0 12px;padding-top:16px;border-top:1px solid var(--line)}
+main h3{font-size:20px;margin:28px 0 8px}
+main p,main li{max-width:72ch}
+main hr{display:none}
+main blockquote{margin:16px 0;padding:10px 16px;background:var(--pan);border-radius:8px}
+main blockquote p{margin:4px 0}
+.otp{display:flex;gap:8px;padding:6px 0 14px;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+.otp a{flex:none;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--ink)}
+.otp a:hover{border-color:var(--red)}
+.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.tog{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer;font-size:14px}
+.tog[aria-pressed=true]{background:var(--slate);border-color:var(--slate);color:#fff}
+.meta{color:var(--mut);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--pan);font-weight:600}
+code{font:14px/1.5 "JetBrains Mono",ui-monospace,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{position:relative;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:36px 16px 14px;margin:14px 0}
+pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre}
+pre::before{content:attr(data-lang);position:absolute;top:9px;left:16px;font-size:12px;color:var(--mut)}
+.cp{position:absolute;top:4px;right:6px;height:28px;padding:0 10px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer}
+.k{color:light-dark(#1d4ed8,#8fb6ff);font-weight:500}.c{color:light-dark(#4b7f52,#7fbf88);font-style:italic}.s{color:light-dark(#b4380a,#f0a37a)}.n{color:light-dark(#8b2fc9,#d4a4ff)}
+.pn{display:flex;justify-content:space-between;gap:12px;margin-top:56px;padding-top:20px;border-top:1px solid var(--line)}
+.pn a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink)}
+.pn a:hover{border-color:var(--red)}
+.pn small{display:block;color:var(--mut);font-size:13px}
+.pn .nx{margin-left:auto;text-align:right}
+</style>
+<main id="view" tabindex="-1"></main>
+</div>
+
+<style>
+.hero{margin:0 calc(-1 * max(16px,4vw));padding:40px max(16px,4vw) 30px;background:var(--pan)}
+.hero .tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 10px;margin-bottom:16px}
+.hero h1{font-size:clamp(34px,5.5vw,52px);line-height:1.05;margin:0 0 12px;max-width:16ch}
+.hero p{font-size:17px;max-width:60ch;margin:0;color:var(--mut)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:26px 0 0;border-top:2px solid var(--ink)}
+.stats div{padding:12px 12px 0 0}
+.stats b{display:block;font-family:"Source Serif 4",Georgia,serif;font-size:clamp(28px,4vw,40px);line-height:1.1}
+.stats span{font-size:14px;color:var(--mut)}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.prog{margin:26px 0 6px;display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mut)}
+.bar{flex:1;height:8px;background:var(--pan);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--red);width:0}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin:14px 0 8px}
+.map a{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:104px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);background:var(--bg)}
+.map a:hover{border-color:var(--red)}
+.map em{font-style:normal;font-family:"Source Serif 4",Georgia,serif;font-size:26px;color:var(--slate);line-height:1}
+.map strong{font-size:15px;font-weight:600;line-height:1.3;margin-top:8px}
+.map a.done{background:var(--pan)}
+.map a.done::after{content:"Revised";position:absolute;top:12px;right:12px;font-size:12px;color:var(--slate);font-weight:600}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px;margin-top:10px}
+.cols ul{padding:0;list-style:none;margin:0}
+.cols li{border-bottom:1px solid var(--line)}
+.cols li a{display:block;padding:10px 0;text-decoration:none;color:var(--ink)}
+.cols li a:hover{color:var(--red)}
+</style>
+
+<script id="data" type="application/json">/*__DATA__*/null</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const P = D.pages, byId = Object.fromEntries(P.map(p => [p.id, p]));
+const $ = s => document.querySelector(s);
+const nav = $('#nav'), view = $('#view'), q = $('#q'), res = $('#res');
+const chev = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const escH = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const wide = () => matchMedia('(min-width:1000px)').matches;
+
+let done = {};
+try { done = JSON.parse(localStorage.getItem('abap-done') || '{}'); } catch (e) {}
+const saveDone = () => { try { localStorage.setItem('abap-done', JSON.stringify(done)); } catch (e) {} };
+
+/* ---------- navigation tree ---------- */
+function buildNav() {
+  let h = '<a class="home-link" href="#home" data-nav="home">Home</a>';
+  D.groups.forEach((g, gi) => {
+    const items = P.filter(p => p.group === g);
+    h += `<div class="g" id="g${gi}"><button aria-expanded="false" data-g="${gi}">${chev}${escH(g)}<span class="cnt">${items.length}</span></button><ul class="sub">`;
+    items.forEach(p => {
+      const has = p.secs.length > 0;
+      h += `<li id="n-${p.id}" class="${done[p.id] ? 'done' : ''}"><div class="row"><a href="#${p.id}" data-nav="${p.id}">${escH(p.title)}</a>` +
+           (has ? `<button class="x" aria-label="Show sections of ${escH(p.title)}" aria-expanded="false" data-p="${p.id}">${chev}</button>` : '') +
+           `</div>` + (has ? `<div class="secs">${p.secs.map(s => `<a href="#${p.id}" data-nav="${p.id}" data-sec="${s[0]}">${escH(s[1])}</a>`).join('')}</div>` : '') + `</li>`;
+    });
+    h += '</ul></div>';
+  });
+  nav.innerHTML = h;
+}
+
+function setOpen(el, btn, on) { el.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); }
+
+nav.addEventListener('click', e => {
+  const gb = e.target.closest('[data-g]');
+  if (gb) { const g = gb.parentElement; setOpen(g, gb, !g.classList.contains('open')); return; }
+  const pb = e.target.closest('[data-p]');
+  if (pb) { const li = pb.closest('li'); setOpen(li, pb, !li.classList.contains('open')); }
+});
+
+/* ---------- drawer ---------- */
+const ham = $('#ham');
+function drawer(on) {
+  if (wide()) { document.body.classList.toggle('hide', !on); }
+  else { document.body.classList.toggle('open', on); }
+  ham.setAttribute('aria-expanded', on);
+}
+ham.addEventListener('click', () => {
+  const isOpen = wide() ? !document.body.classList.contains('hide') : document.body.classList.contains('open');
+  drawer(!isOpen);
+});
+$('#shade').addEventListener('click', () => drawer(false));
+
+/* ---------- views ---------- */
+function home() {
+  const topics = P.filter(p => p.group === 'Topics');
+  const n = topics.filter(t => done[t.id]).length;
+  const list = g => P.filter(p => p.group === g).map(p => `<li><a href="#${p.id}" data-nav="${p.id}">${escH(p.title)}</a></li>`).join('');
+  const s = D.stats;
+  view.innerHTML = `
+    <section class="hero">
+      <span class="tab">SAP ABAP</span>
+      <h1>ABAP interview study guide</h1>
+      <p>Every topic from the Data Dictionary to RAP, with code, pitfalls and the questions interviewers actually ask. Open the menu to browse by category, or search for anything.</p>
+      <div class="stats">
+        <div><b>${s.topics}</b><span>topics</span></div>
+        <div><b>${s.questions}+</b><span>interview questions</span></div>
+        <div><b>${s.demos}</b><span>demo programs</span></div>
+        <div><b>${s.analyses}</b><span>code analyses</span></div>
+      </div>
+    </section>
+    <div class="prog"><span>${n} of ${topics.length} topics revised</span><div class="bar"><i style="width:${topics.length ? n / topics.length * 100 : 0}%"></i></div></div>
+    <div class="map">${topics.map(t => {
+      const m = t.title.match(/^(\d+)\s+(.*)$/) || [0, '', t.title];
+      return `<a href="#${t.id}" data-nav="${t.id}" class="${done[t.id] ? 'done' : ''}"><em>${escH(m[1])}</em><strong>${escH(m[2])}</strong></a>`;
+    }).join('')}</div>
+    <div class="cols">
+      <div><h2>Interview prep</h2><ul>${list('Interview prep')}</ul></div>
+      <div><h2>Code demos</h2><ul>${list('Code demos')}</ul>
+      ${P.some(p => p.group === 'Code analysis') ? `<h2>Code analysis</h2><ul>${list('Code analysis')}</ul>` : ''}</div>
+    </div>`;
+}
+
+function page(p) {
+  const sib = P.filter(x => x.group === p.group), i = sib.indexOf(p);
+  const prev = sib[i - 1], next = sib[i + 1];
+  view.innerHTML = `
+    <div class="crumb">${escH(p.group)}</div>
+    <h1>${escH(p.title)}</h1>
+    <div class="tools">${p.group === 'Topics' ? `<button class="tog" id="dn" aria-pressed="${!!done[p.id]}">${done[p.id] ? 'Revised ✓' : 'Mark as revised'}</button>` : ''}</div>
+    ${p.secs.length > 1 ? `<div class="otp scroll">${p.secs.map(s => `<a href="#${p.id}" data-nav="${p.id}" data-sec="${s[0]}">${escH(s[1])}</a>`).join('')}</div>` : ''}
+    <article>${p.html}</article>
+    <div class="pn">
+      ${prev ? `<a href="#${prev.id}" data-nav="${prev.id}"><small>Previous</small>${escH(prev.title)}</a>` : ''}
+      ${next ? `<a class="nx" href="#${next.id}" data-nav="${next.id}"><small>Next</small>${escH(next.title)}</a>` : ''}
+    </div>`;
+  const dn = $('#dn');
+  if (dn) dn.addEventListener('click', () => {
+    done[p.id] = !done[p.id]; if (!done[p.id]) delete done[p.id]; saveDone();
+    dn.setAttribute('aria-pressed', !!done[p.id]); dn.textContent = done[p.id] ? 'Revised ✓' : 'Mark as revised';
+    document.getElementById('n-' + p.id).classList.toggle('done', !!done[p.id]);
+  });
+  view.querySelectorAll('pre').forEach(pre => {
+    const b = document.createElement('button'); b.className = 'cp'; b.textContent = 'Copy';
+    b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(pre.querySelector('code').innerText); b.textContent = 'Copied'; }
+      catch (e) { b.textContent = 'Select & copy'; }
+      setTimeout(() => b.textContent = 'Copy', 1500);
+    });
+    pre.appendChild(b);
+  });
+}
+
+let pendingSec = null;
+function route() {
+  const id = location.hash.slice(1);
+  const p = byId[id];
+  nav.querySelectorAll('.row.act').forEach(r => r.classList.remove('act'));
+  if (p) {
+    page(p);
+    document.title = p.title + ' · ABAP study guide';
+    const li = document.getElementById('n-' + p.id);
+    li.querySelector('.row').classList.add('act');
+    const g = li.closest('.g'); setOpen(g, g.firstElementChild, true);
+    const x = li.querySelector('[data-p]'); if (x) setOpen(li, x, true);
+    li.scrollIntoView({ block: 'nearest' });
+  } else {
+    home(); document.title = 'ABAP study guide';
+  }
+  if (pendingSec) { const el = document.getElementById(pendingSec); pendingSec = null; if (el) { el.scrollIntoView(); return; } }
+  window.scrollTo(0, 0);
+}
+
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-nav]');
+  if (!a) return;
+  e.preventDefault();
+  const id = a.dataset.nav, sec = a.dataset.sec;
+  if (!wide()) drawer(false);
+  res.classList.remove('on');
+  const target = id === 'home' ? '#home' : '#' + id;
+  if (location.hash === target || (id === 'home' && !location.hash)) {
+    if (sec) { const el = document.getElementById(sec); if (el) el.scrollIntoView(); }
+    else route();
+  } else {
+    pendingSec = sec || null;
+    location.hash = target;
+  }
+});
+addEventListener('hashchange', route);
+
+/* ---------- search ---------- */
+function search(term) {
+  const t = term.trim().toLowerCase();
+  if (t.length < 2) { res.classList.remove('on'); return; }
+  const hits = [];
+  P.forEach(p => {
+    const ti = p.title.toLowerCase().includes(t);
+    const sec = p.secs.find(s => s[1].toLowerCase().includes(t));
+    const k = p.text.toLowerCase().indexOf(t);
+    if (ti || sec || k >= 0) hits.push({ p, score: ti ? 0 : sec ? 1 : 2, sec, k });
+  });
+  hits.sort((a, b) => a.score - b.score);
+  res.innerHTML = '';
+  if (!hits.length) { const m = document.createElement('p'); m.textContent = 'No matches for “' + term + '”'; res.appendChild(m); }
+  hits.slice(0, 14).forEach(h => {
+    const a = document.createElement('a');
+    a.href = '#' + h.p.id; a.dataset.nav = h.p.id;
+    if (h.sec) a.dataset.sec = h.sec[0];
+    a.textContent = h.p.title + (h.sec ? ' › ' + h.sec[1] : '');
+    const sm = document.createElement('small');
+    sm.textContent = h.k >= 0 ? '…' + h.p.text.slice(Math.max(0, h.k - 50), h.k + 80) + '…' : h.p.group;
+    a.appendChild(sm); res.appendChild(a);
+  });
+  res.classList.add('on');
+}
+q.addEventListener('input', () => search(q.value));
+q.addEventListener('focus', () => search(q.value));
+document.addEventListener('click', e => { if (!e.target.closest('.srch')) res.classList.remove('on'); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { res.classList.remove('on'); if (!wide()) drawer(false); }
+  if (e.key === '/' && document.activeElement !== q) { e.preventDefault(); q.focus(); }
+});
+
+buildNav();
+if (!wide()) ham.setAttribute('aria-expanded', 'false'); else ham.setAttribute('aria-expanded', 'true');
+route();
+}
+</script>
+</body>
+</html>
