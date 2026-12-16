@@ -198,4 +198,8 @@ tpl = open(os.path.join(ROOT, "tools", "site_template.html"), encoding="utf-8").
 out = tpl.replace("/*__DATA__*/null", data)
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 open(OUT, "w", encoding="utf-8").write(out)
+# GitHub Pages may serve either the repo root or /docs — write both, and skip Jekyll
+open(os.path.join(ROOT, "index.html"), "w", encoding="utf-8").write(out)
+for d in (ROOT, os.path.dirname(OUT)):
+    open(os.path.join(d, ".nojekyll"), "w").close()
 print(f"Built {OUT}: {len(pages)} pages, {stats}")

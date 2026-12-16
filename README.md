@@ -2,7 +2,7 @@
 
 Central place for ABAP notes, code, analysis and interview prep.
 
-🌐 **Study website:** see [docs/index.html](docs/index.html) (enable GitHub Pages to get a link).
+🌐 **Study website:** https://vigneshdas2000.github.io/ABAP_Study/
 
 ## Map
 | Folder | What's inside |
