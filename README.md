@@ -1,6 +1,6 @@
 # 📘 ABAP Repository — Suman Das
 
-Central place for ABAP notes, code, analysis and interview prep.
+Central place for ABAP notes, code, analysis and interview prep — each topic goes from basics to a **5+ years deep dive** with senior interview Q&A.
 
 🌐 **Study website:** https://vigneshdas2000.github.io/ABAP_Study/
 
@@ -10,7 +10,7 @@ Central place for ABAP notes, code, analysis and interview prep.
 | [01-topics](01-topics/) | Interview-focused notes, one folder per topic |
 | [02-code](02-code/) | `projects/` (sanitized real code) · `demos/` (practice) |
 | [03-code-analysis](03-code-analysis/) | Write-ups of each program: what it does, concepts, interview Qs |
-| [04-interview-prep](04-interview-prep/) | Conceptual, scenario, project-based & tricky Qs, coding exercises, study plan, rapid revision |
+| [04-interview-prep](04-interview-prep/) | Conceptual, scenario, project-based, tricky & senior/lead Qs, coding exercises, study plan, rapid revision |
 | [05-video-notes](05-video-notes/) | Notes from YouTube videos, linked to topics |
 
 ## Topic tracker

@@ -1,6 +1,7 @@
 # 04 · Reports & ALV
 
 > Status: ☐ Notes read · ☐ Revised · ☐ Interview-ready
+> Level: basics first, then **Deep dive (5+ years)** and **Senior interview Q&A** at the end.
 
 ---
 
@@ -109,7 +110,7 @@ SALV needs no field catalog or screen, but it's **not editable** in the standard
 - Not passing `i_callback_program` → callback FORMs aren't found.
 - Validating with `MESSAGE TYPE 'E'` in START-OF-SELECTION. It ends the program. Validate in AT SELECTION-SCREEN instead.
 
-## Interview Q&A
+## Interview Q&A (basics)
 **Q: Explain the sequence of events in a report.**
 A: LOAD-OF-PROGRAM → INITIALIZATION → AT SELECTION-SCREEN OUTPUT → (user input) → AT SELECTION-SCREEN (ON field / general) → START-OF-SELECTION → END-OF-SELECTION, with TOP-OF-PAGE triggered on the first WRITE of each page.
 
@@ -127,3 +128,70 @@ A: FM ALV: copy the GUI status STANDARD from SAPLKKBL to your program and set it
 
 **Q: How do you hide a selection-screen field dynamically?**
 A: In AT SELECTION-SCREEN OUTPUT, LOOP AT SCREEN, check screen-name or group1, set screen-active = 0 (or input/invisible), then MODIFY SCREEN.
+
+---
+
+## Deep dive (5+ years)
+
+### Report architecture you'd defend in a review
+- **MVC-ish separation**: a selection class or structure (input), a data provider class (DB reads, testable with test doubles), a processor (business rules), and an output class (SALV/OO ALV). Thin event blocks that only delegate.
+- Keep **selection screen validation** in `AT SELECTION-SCREEN` and authority checks before reading data. In background mode (`sy-batch`), switch output to SALV list/spool and skip GUI controls.
+- **Large reports**: `UP TO n ROWS` / a max-hits parameter, package processing, aggregate in the DB, and avoid building full-width output tables you don't display.
+
+### OO ALV (CL_GUI_ALV_GRID) — editable grids done properly
+```abap
+" Field catalog: editable column with F4 and domain check
+ls_fcat-fieldname = 'MENGE'. ls_fcat-edit = abap_true. APPEND ls_fcat TO lt_fcat.
+
+go_grid->register_edit_event( cl_gui_alv_grid=>mc_evt_modified ).  " or mc_evt_enter
+SET HANDLER go_handler->on_data_changed FOR go_grid.
+
+METHOD on_data_changed.            " FOR EVENT data_changed OF cl_gui_alv_grid IMPORTING er_data_changed
+  LOOP AT er_data_changed->mt_good_cells INTO DATA(ls_cell) WHERE fieldname = 'MENGE'.
+    IF ls_cell-value <= 0.
+      er_data_changed->add_protocol_entry( i_msgid = 'ZMSG' i_msgty = 'E' i_msgno = '010'
+                                           i_fieldname = ls_cell-fieldname i_row_id = ls_cell-row_id ).
+    ENDIF.
+  ENDLOOP.
+ENDMETHOD.
+
+" On SAVE: make sure the last edited cell is transferred
+go_grid->check_changed_data( IMPORTING e_valid = DATA(lv_valid) ).
+```
+- **Cell-level styles** (`lvc_t_styl` + `layout-stylefname`) make specific cells read-only. **Row colours** use `info_fname`, **cell colours** `ctab_fname`.
+- `refresh_table_display( is_stable = VALUE #( row = 'X' col = 'X' ) )` keeps the scroll position.
+- **Docking container** for full-screen grids without a screen painter control. `cl_gui_container=>default_screen` is a trick for SALV-like full screen.
+- Events: `toolbar` (add buttons), `user_command`, `hotspot_click`, `double_click`, `data_changed_finished`, `onf4` (custom F4 via `register_f4_for_fields`), `top_of_page` (needs a split container plus DD document).
+
+### SALV — limits and workarounds
+- Not editable officially. Workarounds (getting the underlying grid via `CL_SALV_GUI_TABLE_IDA` or hacks) are fragile, so for editing use CL_GUI_ALV_GRID.
+- **SALV with IDA (`CL_SALV_GUI_TABLE_IDA`)**: ALV on HANA with **paging, filtering and aggregation in the DB**. It shows millions of rows without loading them into ABAP memory, and works directly on a CDS view or table. It's the modern answer to "a report on huge data in S/4".
+- **Fiori alternatives**: an analytical query (CDS `@Analytics.query`) in a Fiori app / Analysis for Office, or a Fiori Elements List Report on a CDS view. A senior developer should know when an ALV report should become a Fiori app.
+
+### Variants, layouts and user settings
+- Variants: system variants (`CUS&`/`SAP&` prefix are transportable), protected fields, **dynamic date variables** (TVARVC selection variables via STVARV, e.g. "yesterday" for batch jobs).
+- ALV layouts: `is_variant-report = sy-repid` + `i_save = 'A'` allows user-specific and global layouts. The default layout can be set per user.
+
+### Performance in reports (typical review findings)
+- A SELECT for descriptions (texts) in the output loop → read texts once into a hashed table, or join text tables with language.
+- Nested READs on standard tables → hashed/sorted.
+- Building the field catalog with `REUSE_ALV_FIELDCATALOG_MERGE` (it reads source code, slow and fragile) → use `LVC_FIELDCATALOG_MERGE` with a DDIC structure, or SALV.
+
+## Senior interview Q&A
+**Q: The user edits a cell in an editable ALV and clicks Save immediately, but the change is lost. Why?**
+A: The last edited cell hadn't been transferred to the internal table, because the edit event wasn't triggered. Call `check_changed_data( )` at the start of SAVE handling (or register `mc_evt_modified`).
+
+**Q: How do you display 20 million rows of a HANA table in a report without memory issues?**
+A: Use ALV with IDA (CL_SALV_GUI_TABLE_IDA) on the table or a CDS view, so paging, sorting, filtering and aggregation are pushed to HANA. Alternatively an analytical CDS query consumed by Fiori / Analysis for Office.
+
+**Q: How do you make specific cells non-editable based on data?**
+A: Add a style table field (LVC_T_STYL) to the output structure, set `layout-stylefname`, and per row add entries with `style = cl_gui_alv_grid=>mc_style_disabled` for the fields to protect.
+
+**Q: How would you structure a complex report so it's testable?**
+A: Separate the data access (an interface + implementation, a test double in unit tests), business logic in a class with unit tests, and the presentation layer (ALV) thin. Event blocks only call methods.
+
+**Q: A batch report variant needs "yesterday" as the date every day. How?**
+A: Use a selection variable in the variant (type D, dynamic date calculation) or a TVARVC variable maintained in STVARV.
+
+**Q: When would you recommend replacing a classical ALV report with Fiori?**
+A: When users need mobile or browser access, drill-down analytics, KPIs, or S/4 standard-like UX; when the data model fits CDS; or when the report is analytical (aggregation, filters) rather than transactional mass maintenance. Keep ALV for power-user mass changes in SAP GUI.

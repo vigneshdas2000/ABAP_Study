@@ -1,6 +1,7 @@
 # 06 · OOP in ABAP
 
 > Status: ☐ Notes read · ☐ Revised · ☐ Interview-ready
+> Level: basics first, then **Deep dive (5+ years)** and **Senior interview Q&A** at the end.
 
 **Four pillars:** encapsulation, inheritance, polymorphism, abstraction.
 Classes are **local** (in a program) or **global** (SE24, `ZCL_...`).
@@ -164,7 +165,7 @@ Others worth naming: MVC (in Web Dynpro/BSP), Observer (ABAP events), Persistent
 
 ---
 
-## Interview Q&A
+## Interview Q&A (basics)
 **Q: Why use OO ABAP over procedural?**
 A: Encapsulation (controlled access), reuse through inheritance and interfaces, polymorphism, better exception handling, and it's required for modern frameworks (ALV OO, BADIs, RAP, unit testing).
 
@@ -185,3 +186,66 @@ A: It lets a specified class access the private and protected components of the 
 
 **Q: Explain CX_STATIC_CHECK vs CX_DYNAMIC_CHECK.**
 A: Static must be handled or declared in the RAISING clause, and the syntax check enforces it. Dynamic is checked only at runtime, used for errors the caller can usually prevent (division by zero).
+
+---
+
+## Deep dive (5+ years)
+
+### Design principles you're expected to apply
+- **SOLID** in ABAP terms:
+  - *Single responsibility*: separate data access (DAO/repository), business logic and output.
+  - *Open/closed*: new variants via new classes implementing an interface (strategy), not via new `CASE` branches.
+  - *Liskov*: a subclass must honour the superclass contract (no stricter preconditions, no exceptions the base didn't declare).
+  - *Interface segregation*: small interfaces (`zif_reader`, `zif_writer`) instead of a fat one.
+  - *Dependency inversion*: depend on interfaces, inject them via the constructor, and create them through a factory.
+- **Composition over inheritance**: deep inheritance trees in ABAP become rigid (a FINAL superclass, the constructor chain). Prefer interfaces plus delegation.
+
+### Patterns with real SAP use
+| Pattern | Typical ABAP use |
+|---|---|
+| Factory / abstract factory | Create a document processor by document type, read from config |
+| Strategy | Pricing or validation rules per company code (each a class implementing `zif_rule`) |
+| Singleton | Configuration buffer, application log handler (careful: it hurts testability) |
+| Observer | ABAP events, e.g. a progress or log observer |
+| Decorator | Add logging/caching around a DAO |
+| Adapter | Wrap a BAPI/FM into a clean class with exceptions |
+| Template method | Abstract base `process( )` calling abstract `validate( )`, `save( )` |
+| MVC | Web Dynpro, BSP. RAP separates the model (BO) from the UI annotations |
+| Persistence service / DAO | Isolate SELECTs for testability |
+
+### Advanced language features
+- **Interfaces with default implementation** don't exist in classic ABAP. Use `DEFAULT IGNORE | FAIL` on interface methods (7.40+) so implementers may leave methods empty.
+- **Friendship** is used for test classes (`LOCAL FRIENDS`) to access privates. It isn't inherited.
+- **Instance creation control**: `CREATE PRIVATE` + factory method, `ABSTRACT` + `FINAL` combination for a static utility class.
+- `CAST` / `?=` downcasts with `IS INSTANCE OF` checks (7.50) avoid CX_SY_MOVE_CAST_ERROR.
+- **Garbage collection**: objects are freed when no references remain. Event handler registrations (`SET HANDLER`) keep objects alive. Deregister with `ACTIVATION space` to avoid leaks in long-running programs.
+- **Exception design**: one exception class per component with T100 message texts (`IF_T100_MESSAGE` / `IF_T100_DYN_MSG`, `MESSAGE ... RAISING`, `RAISE EXCEPTION TYPE ... MESSAGE`). Catch at the boundary (UI or report), convert to a BAPIRET2 or a message there, and keep `previous` chaining for root cause.
+- **Static vs instance**: overuse of static methods hinders polymorphism and mocking. Static is fine for pure utilities.
+
+### Global class design (SE24 / ADT)
+- Sections: public API minimal, protected for extension points, private for internals.
+- **Class-relevant local types**, **local test classes** (in the test include), **local helper classes** (the CCIMP include).
+- Use **ADT (Eclipse)** for refactoring (rename, extract method), quick fixes and ABAP Unit with coverage. SE24 form-based editing is legacy.
+
+### Persistent objects & BOPF (context)
+- Persistent classes (object services) are rarely used.
+- **BOPF** (Business Object Processing Framework) was the S/4 1511–1709 model for transactional apps (determinations, validations, actions). It's now superseded by **RAP**, but you'll still meet BOPF-based CDS (`@ObjectModel.transactionalProcessingEnabled`) in older S/4 systems.
+
+## Senior interview Q&A
+**Q: How would you design a validation framework where each company code has different rules?**
+A: Define an interface `zif_validation_rule` with `validate( is_doc ) RAISING zcx_validation`. Each rule is a class. A config table maps company code → rule classes. A factory instantiates them (by name, or registered in a BADI for extensibility). The processor loops over the rules. Adding a rule is a new class plus config: open/closed, and each rule is unit-testable.
+
+**Q: Why are singletons considered problematic, and how do you mitigate that?**
+A: They're global state, hide dependencies, and are hard to mock. Mitigate with an injectable instance (a `set_instance( )` for tests, or injection via test seams/friends), or use dependency injection instead.
+
+**Q: How do you make a class that calls a BAPI unit-testable?**
+A: Put the BAPI call behind an interface (adapter class implementing `zif_po_api`). Inject the interface into the business class, and in the test inject a test double (manual or CL_ABAP_TESTDOUBLE) returning predefined BAPIRET2.
+
+**Q: What causes memory leaks in OO ABAP?**
+A: References kept in static attributes or global tables, and event handlers still registered (the event source keeps a reference to the handler). Deregister handlers and clear static caches in long batch runs.
+
+**Q: How do you design exception classes for a custom component?**
+A: One root exception (inheriting CX_STATIC_CHECK for business errors the caller must handle), with sub-classes per error family and T100-based texts carrying attributes. Raise with context, chain the original as previous, and convert to messages/BAPIRET2 only at the boundary.
+
+**Q: Composition vs inheritance: give an ABAP example.**
+A: Instead of `zcl_po_processor_with_logging` inheriting from `zcl_po_processor`, give the processor a `zif_logger` reference (composition). Then logging can be swapped (SLG1, file, none) without a class explosion.

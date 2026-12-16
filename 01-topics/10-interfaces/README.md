@@ -1,6 +1,7 @@
 # 10 · Interfaces & Integration (RFC, ALE/IDoc, OData, Web Services)
 
 > Status: ☐ Notes read · ☐ Revised · ☐ Interview-ready
+> Level: basics first, then **Deep dive (5+ years)** and **Senior interview Q&A** at the end.
 
 This is the "I" in RICEF: moving data between SAP and other systems.
 
@@ -88,7 +89,7 @@ Used by Fiori/UI5 and external apps over REST/HTTP.
 
 ---
 
-## Interview Q&A
+## Interview Q&A (basics)
 **Q: Difference between tRFC and qRFC?**
 A: Both guarantee execution exactly once. qRFC also guarantees the **order** of execution, using queues.
 
@@ -109,3 +110,63 @@ A: MPC (Model Provider Class) defines the metadata/model. DPC (Data Provider Cla
 
 **Q: How do you call an external REST API from ABAP?**
 A: Create an HTTP destination (SM59 type G), use CL_HTTP_CLIENT=>create_by_destination, set the method, headers and body, call send/receive, then parse the JSON response with /UI2/CL_JSON.
+
+---
+
+## Deep dive (5+ years)
+
+### Integration architecture decisions
+| Need | Typical choice |
+|---|---|
+| SAP ↔ SAP, master data distribution | ALE/IDoc (or SOAP / DRF in S/4 for BP and material) |
+| SAP ↔ external, asynchronous, guaranteed delivery | IDoc or proxy via middleware (SAP Integration Suite / CPI, PI/PO) |
+| Real-time read/write from UI or apps | OData (RAP / Gateway) |
+| Real-time system call, synchronous | RFC/BAPI (SAP-to-SAP) or REST/SOAP API |
+| Event-driven | SAP Event Mesh / Advanced Event Mesh with RAP business events (`RAISE ENTITY EVENT`) |
+| Bulk files | File interface via middleware (SFTP) or the application server + job |
+Senior criteria: synchronous vs asynchronous coupling, guaranteed delivery and ordering (EO vs EOIO), error handling and reprocessing ownership, monitoring (who watches it?), volume and latency, security (auth, certificates), and clean core (released APIs in S/4: the **SAP Business Accelerator Hub** catalog).
+
+### IDoc deep dive
+- **Outbound generation methods**: message control (NAST/output management), change pointers (BD21), ALE direct (`MASTER_IDOC_DISTRIBUTE` from custom code), and standard send programs (BD10/BD12/BD14).
+- **Filtering & conversion** in the distribution model (BD64 filters), segment filtering (BD56) and field conversion (BD62/BD79), configured instead of coded.
+- **Serialisation**: message type serialisation (BD44/BD47) or qRFC-based (inbound queue) to keep order (e.g. a material change before an order).
+- **Performance**: packet size in the partner profile (IDocs per RFC call), "collect IDocs" vs immediately, parallel inbound processing (BD20 / RBDAPP01 with packet size and parallelism), and change pointer table reorganisation (BD22).
+- **Custom IDoc** (when there's no standard): segment + basic type + message type + an inbound FM with the standard interface (`IDOC_INPUT_<MSG>`: INPUT_METHOD, MASS_PROCESSING, tables IDOC_CONTRL/IDOC_DATA/IDOC_STATUS/RETURN_VARIABLES), a process code (WE42) and the FM attributes (BD51, WE57).
+- Error handling setup: **workflow error notification** in the partner profile (post-processing agent), so a 51 status creates a work item for the business team.
+- **Archiving** IDocs (object IDOC) and status tables. Huge EDIDS/EDID4 tables hurt performance.
+
+### OData / Gateway deep dive
+- **Architecture**: Gateway hub (embedded vs central hub deployment), system aliases, **/IWFND/** (frontend: service catalog, metadata cache, error log) vs **/IWBEP/** (backend: model and data provider).
+- **Caches**: metadata caches on both sides. A changed model needs a cache cleanup (`/IWFND/CACHE_CLEANUP`, `/IWBEP/CACHE_CLEANUP`), otherwise the UI sees the old metadata.
+- **Performance**: implement `$top/$skip` (paging) and `$filter` pushdown (`io_tech_request_context->get_osql_where_clause( )`) instead of fetching everything and filtering in ABAP. `$expand`: implement GET_EXPANDED_ENTITYSET for N+1 avoidance. `$batch` for UI round trips. Soft-state for session reuse.
+- **ETag / concurrency**: optimistic locking with an ETag field (a last-changed timestamp). The client sends `If-Match`, and you get a `412 Precondition Failed` on conflict.
+- **Security**: authorisations (S_SERVICE for the service, plus business authority checks in DPC), CSRF token (`x-csrf-token: fetch`) for modifying requests, and principal propagation from BTP.
+- **OData V4 & RAP**: the service binding replaces SEGW. Draft handling, side effects and actions/functions are modelled declaratively. V4 is required for many new Fiori Elements floorplans.
+
+### REST / HTTP from ABAP — production-grade
+- Outbound: an SM59 type G destination (host, path prefix, SSL client identity, credentials stored securely, not in code), `cl_http_client=>create_by_destination`, or `cl_web_http_client_manager` (cloud-ready). Handle timeouts, retries with backoff, and HTTP status codes.
+- JSON: `/ui2/cl_json=>serialize/deserialize` (pretty name modes for camelCase), or `xco_cp_json` / `cl_sxml_string_writer` with `CALL TRANSFORMATION id`.
+- Inbound REST: an ICF node (SICF) with a handler class implementing `IF_HTTP_EXTENSION`, or better `CL_REST_HTTP_HANDLER` / RAP web API.
+- Certificates in **STRUST** (SSL client PSE). An expired cert is a classic production outage.
+
+### Monitoring & operations
+- SRT_MONI / SRT_UTIL (web services), SXMB_MONI (PI proxies), WE05/BD87 (IDocs), SM58 (tRFC), SMQ1/SMQ2 (qRFC), /IWFND/ERROR_LOG (OData), **AIF (Application Interface Framework)**: business-user-friendly monitoring, error handling, value mappings and restart for IDocs/proxies/services. It's a big plus to mention for senior roles.
+
+## Senior interview Q&A
+**Q: Orders from an external system must be processed in the same sequence as sent, exactly once. How do you design it?**
+A: Use asynchronous messaging with EOIO semantics: an inbound IDoc with qRFC serialisation (or a proxy with EOIO in the middleware) using a queue name per business key (e.g. customer), so ordering is kept per key without fully serialising everything. Monitor with AIF/SMQ2 and define reprocessing ownership.
+
+**Q: An OData list in a Fiori app is slow with large data. What do you check?**
+A: Whether GET_ENTITYSET reads everything and applies $filter/$top in ABAP. Push filter and paging to SQL (osql where clause, UP TO / OFFSET), avoid N+1 reads for expands, check the metadata cache and the $batch requests, and in S/4 move to a CDS-based RAP/SADL service where paging and filtering are automatic.
+
+**Q: How do you handle concurrent updates in an OData service?**
+A: ETags: expose a version or last-changed timestamp as the ETag. The client sends If-Match, the server compares it and returns 412 on mismatch. In RAP use the `etag master` field with total ETag for draft.
+
+**Q: Status 51 IDocs need to go to the business team, not IT. How?**
+A: Configure the post-processing agent in the partner profile (workflow error handling), or use AIF with business-user error views and restart. Provide documentation per error message.
+
+**Q: What would you consider before exposing a Z RFC FM to an external system?**
+A: Whether a released API (Business Accelerator Hub) exists; the security (dedicated technical user, minimal authorisations, UCON allowlisting); idempotency; error contract (BAPIRET2); versioning of the interface; volume and timeouts; and whether synchronous coupling is acceptable or a message-based integration via middleware is better.
+
+**Q: The OData service changes aren't visible in the Fiori app. Why?**
+A: Metadata cache. Clean up the caches in /IWFND/CACHE_CLEANUP and /IWBEP/CACHE_CLEANUP (and the browser/app cache), and check that the model and runtime artifacts were regenerated and transported.

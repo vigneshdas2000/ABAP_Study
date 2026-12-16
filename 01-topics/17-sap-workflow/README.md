@@ -1,6 +1,7 @@
 # 17 · SAP Business Workflow
 
 > Status: ☐ Notes read · ☐ Revised · ☐ Interview-ready
+> Level: basics first, then **Deep dive (5+ years)** and **Senior interview Q&A** at the end.
 
 Workflow automates a business process that involves people: approvals, notifications, escalations.
 Examples are purchase requisition release, invoice approval and leave requests.
@@ -64,7 +65,7 @@ Configure approval steps through Fiori apps ("Manage Workflows") for scenarios l
 
 ---
 
-## Interview Q&A
+## Interview Q&A (basics)
 **Q: How is a workflow triggered?**
 A: Usually by an event linked to the workflow template as a triggering event (SWE2). Events are raised by the application (change documents, status changes, message control, or explicitly with SAP_WAPI_CREATE_EVENT / CL_SWF_EVT_EVENT). It can also be started directly with SAP_WAPI_START_WORKFLOW.
 
@@ -85,3 +86,51 @@ A: Implement the IF_WORKFLOW interface (BI_PERSISTENT~FIND_BY_LPOR / LPOR, BI_OB
 
 **Q: A work item is stuck in error. What do you do?**
 A: Check the work item log in SWI1/SWIA (error message, container), fix the cause (agent, data, method error), then restart it via SWPR/SWIA.
+
+---
+
+## Deep dive (5+ years)
+
+### Designing a custom approval workflow end-to-end
+1. **Object**: an ABAP class implementing `IF_WORKFLOW` (BI_PERSISTENT~FIND_BY_LPOR / LPOR / REFRESH, BI_OBJECT~DEFAULT_ATTRIBUTE_VALUE / EXECUTE_DEFAULT_METHOD) with events (e.g. `CREATED`, `CHANGED`) and methods (`APPROVE`, `REJECT`, `GET_APPROVER`).
+2. **Trigger**: raise the event in the application's save (`CL_SWF_EVT_EVENT=>raise_in_update_task` / `raise` before COMMIT, so the event is part of the SAP LUW and fires only if the document is saved).
+3. **Template**: a loop over approval levels (multi-level approval by amount), a user decision step with outcomes Approve/Reject (plus mandatory rejection reason via a dialog), deadline monitoring (latest end → escalation to the manager), and parallel steps (a fork) for multiple approvers ("2 of 3 must approve").
+4. **Agent determination**: a rule (FM or a BRF+ decision table) returning the agents based on org data (cost centre responsible, manager via HR org structure `RH_GET_LEADER` / OM relationships), with a **fallback agent** if no agent is found (avoid work items "without agent").
+5. **Terminating events**: e.g. the document deleted/changed outside the workflow ends the pending work item.
+6. **Notifications**: send mail steps, or extended notifications (SWN_SELSEN job, SWNCONFIG) for email alerts on new work items, with a link to the inbox.
+7. **Status write-back**: a background method updates the document status (released/rejected) and the history table.
+
+### Runtime internals & troubleshooting
+- Workflow runs in the **WF-BATCH** user context for background steps. Missing authorisations of WF-BATCH or the wrong client setup = background steps in error. **SWU3** checks the configuration (RFC destination WORKFLOW_LOCAL_<client>).
+- The event queue (SWEQADM) for high-volume events, to avoid overload: events are queued and delivered by a job.
+- **Work item states**: Ready, Selected, Started, Committed, Completed, Error, Waiting, Logically deleted. Committed means the method was executed but is waiting for a confirmation or terminating event.
+- Common issues:
+  - No agent found → check the rule (simulate in PFAC), the org assignment, and the task's possible agents (a general task?).
+  - Container binding errors after changing the template → a new **workflow version**. Running instances keep the old version, so be careful when changing active templates in production.
+  - Events raised before COMMIT but the transaction rolled back (use update-task raising).
+  - Infinite loops in the template (loop conditions).
+- Tools: SWEL/SWELS (event trace), SWI1/SWIA (work item admin), SWPR/SWPC (restart after error / continue after system crash), SWI6 (workflows for an object), SWU_OBUF (refresh buffers after changes), SWUD (diagnosis).
+
+### Modern workflow options
+- **S/4 flexible workflow**: for PR/PO/supplier invoice/sales doc approvals, business users model steps, conditions and agents in the Fiori "Manage Workflows" apps. Extend with BADIs for custom conditions and agent determination (e.g. `MMPUR_WORKFLOW_AGENTS_V2`). The base is still classic workflow templates.
+- **SAP Build Process Automation** (BTP) for side-by-side cross-system workflows, triggered via events/APIs from S/4.
+- **My Inbox** (Fiori) as the unified inbox. Task-specific UI via the task's Fiori app / intent navigation (SWFVISU configuration).
+
+## Senior interview Q&A
+**Q: Design a three-level PO approval where the levels depend on the amount and the approvers come from the org structure.**
+A: Use flexible workflow if it's an S/4 standard scenario, configuring the levels by amount conditions and agent rules (BADI for custom agents). Classic alternative: a class-based object with a release event, a template with a loop over levels, a rule for the agent (BRF+ table amount → level → org lookup of the manager), a user decision per level, deadline escalation, terminating events on PO change, and status write-back.
+
+**Q: Work items are in error with "no agent found". How do you fix them and prevent it?**
+A: Fix the rule result or the org data, then forward/restart via SWIA. Prevent with a fallback agent in the rule (e.g. a workflow admin group), monitoring of work items without agents, and checking that possible agents on the task (general task or roles) cover the rule result.
+
+**Q: Why should events be raised in the update task?**
+A: So the event is part of the same SAP LUW as the document change. If the save fails and rolls back, no workflow starts for a non-existent document change.
+
+**Q: What happens to running workflow instances when you change and transport a template?**
+A: A new version is created. Running instances continue with their old version (definition), and new instances use the new version. Breaking container or binding changes can still cause errors in old instances, so plan migration and clean-up.
+
+**Q: How do users get email notifications for new work items?**
+A: Extended notifications: configure SWNCONFIG (scenarios, categories, delivery schedules), schedule the SWN_SELSEN job, and set the SMTP configuration in SCOT. Users get emails with links to My Inbox or SAP GUI.
+
+**Q: Flexible workflow vs classic workflow vs SAP Build Process Automation?**
+A: Flexible workflow is for supported S/4 standard documents, configurable by key users. Classic workflow is for custom or unsupported objects and complex logic in S/4 on-prem. Build Process Automation is for cross-system or side-by-side processes with low-code forms, the clean-core preferred for new custom processes.

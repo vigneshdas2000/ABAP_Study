@@ -1,6 +1,7 @@
 # 11 · Performance Tuning
 
 > Status: ☐ Notes read · ☐ Revised · ☐ Interview-ready
+> Level: basics first, then **Deep dive (5+ years)** and **Senior interview Q&A** at the end.
 
 **Golden rules of Open SQL**
 1. Keep the result set small (WHERE, only the needed fields).
@@ -102,7 +103,7 @@ Use `READ TABLE ... BINARY SEARCH` (after SORT), or sorted/hashed tables, or sec
 
 ---
 
-## Interview Q&A
+## Interview Q&A (basics)
 **Q: A report takes 40 minutes. How do you find the cause?**
 A: Run SAT to see the DB vs ABAP split. If DB time is high, use ST05 for expensive or repeated statements and check Explain for index usage. If ABAP time is high, look for nested loops, linear reads and unnecessary copying. Then fix (JOIN/FAE, sorted/hashed tables, parallel cursor, field symbols) and compare before and after.
 
@@ -120,3 +121,70 @@ A: Every DB statement executed: duration, records, number of executions, identic
 
 **Q: How do you improve the performance of a large data extraction?**
 A: Restrictive WHERE on indexed fields, select only the needed fields, PACKAGE SIZE / cursor for memory, parallel processing, and on HANA push the logic into CDS/AMDP.
+
+---
+
+## Deep dive (5+ years)
+
+### A structured performance methodology (say this in interviews)
+1. **Measure, don't guess**: reproduce with production-like data volume (or analyse in production with SQLM/ST12 traces with Basis approval).
+2. **Split the time**: SAT/ST12 shows DB vs ABAP vs system (roll wait, RFC, GUI).
+3. **Find the top offenders**: ST05 → *Statement summary* (sorted by total time), identical selects, record counts per execution.
+4. **Fix the highest impact first** and re-measure. Document before/after numbers (an interviewer loves "from 45 min to 4 min").
+5. **Prevent regressions**: ATC performance checks, SQLM + SWLT in the release cycle.
+
+### Reading an execution plan
+- On AnyDB (Oracle/DB2/MSSQL): look for full table scans on big tables, the index chosen, and estimated vs actual rows. Statistics may be outdated (update stats via DB13 or Basis). Hints (`%_HINTS ORACLE 'INDEX(...)'`) are a last resort.
+- On HANA: **PlanViz** (in HANA Studio / DB tools in Eclipse) to see the column engine vs row engine, join order, materialisation, and the most expensive operator. In ST05 on HANA, the "explain" shows the plan operators.
+- HANA tips: avoid `SELECT *` (column store), avoid fetching data only to aggregate in ABAP, use **CDS with aggregation**, avoid implicit type conversions in join conditions, and don't make huge `IN` lists from FAE (FAE on HANA is converted to an `IN` list or a temporary table; tune `rsdb/prefer_join_with_fda`, the FDA "fast data access" mode).
+
+### SQL Monitor & production analysis
+- **SQLM** (SQL Monitor): aggregated runtime data of all SQL statements in production (executions, total time, records, the calling program line), with low overhead, run for weeks.
+- **SWLT** (SQL performance tuning worklist): combines SQLM runtime data with static ATC findings, so you fix what actually matters in production first.
+- **ST03N** workload monitor: response time breakdown per transaction/report (DB time, CPU, roll wait, GUI time).
+- **STAD** (statistical records): a single-execution breakdown per user/transaction.
+- **SM50/SM66**: catch a long-running process in action and look at the current statement.
+
+### Advanced fixes
+- **Package processing with cursor**:
+```abap
+OPEN CURSOR WITH HOLD @DATA(lv_cur) FOR
+  SELECT vbeln, posnr, netwr FROM vbap WHERE erdat IN @s_erdat.
+DO.
+  FETCH NEXT CURSOR @lv_cur INTO TABLE @DATA(lt_pkg) PACKAGE SIZE 50000.
+  IF sy-subrc <> 0. EXIT. ENDIF.
+  " process + write results, COMMIT WORK if needed (WITH HOLD keeps the cursor)
+  FREE lt_pkg.
+ENDDO.
+CLOSE CURSOR @lv_cur.
+```
+- **Parallelisation** with aRFC (`SPBT_INITIALIZE` to get free work processes, a server group from RZ12, `WAIT FOR ASYNCHRONOUS TASKS UNTIL`), or the newer `CL_ABAP_PARALLEL`. Consider lock contention and DB load.
+- **Buffering in ABAP**: a hashed table cache for repeated lookups (e.g. material texts) or shared objects for cross-session config caches.
+- **Code pushdown**: replace "SELECT + LOOP + COLLECT" with SQL aggregation, CASE, COALESCE, window functions (in CDS / AMDP), or `SELECT ... GROUP BY ... HAVING`. On HANA this often gives 10–100× gains.
+- **Index decisions** (AnyDB): a secondary index for selective WHERE fields (cardinality matters: an index on a 2-value status field rarely helps), the field order matching equality conditions first. Beware the insert cost and DB statistics.
+- **Avoid unnecessary work**: `UP TO 1 ROWS` for existence checks (or `SELECT SINGLE @abap_true`), aggregates instead of fetching rows, and `DESCRIBE`/`lines( )` instead of loops.
+- **Locks/enqueue** bottlenecks in parallel jobs: collect locks, use smaller lock granularity.
+
+### Typical real-world findings (examples to tell)
+- A custom pricing routine doing a SELECT per condition per item: moved to a pre-buffered hashed table → order creation from 12s to 1.5s.
+- A month-end report doing FAE with 2 million keys on BSEG: replaced with a CDS view on ACDOCA with aggregation → from 3 hours to 6 minutes.
+- An exit called per item reading the customer master each time: cached in a static hashed table in the exit class.
+
+## Senior interview Q&A
+**Q: Walk me through how you'd tune a slow production transaction you can't reproduce in QAS.**
+A: Use STAD/ST03N to see the time distribution for that user/transaction, enable SQLM, or take a targeted ST12 trace in production (with approval and a trace on a specific user), then look at the top SQL statements and ABAP hotspots, compare data volumes, and check DB statistics. Apply the fix in DEV, test with a volume copy, and verify in production with the same metrics.
+
+**Q: FOR ALL ENTRIES on HANA: is it still a problem?**
+A: It works, and HANA can process it as a temporary table/IN list (FDA), but it still means two round trips and ABAP-side merging. Prefer joins, CDS views or subqueries. Never use it with empty or duplicate driver tables.
+
+**Q: What's the difference between SAT and ST05?**
+A: SAT measures ABAP runtime (method/FM/statement hit lists, call hierarchy) incl. DB time totals. ST05 traces the DB interface (individual SQL statements, buffer accesses, RFC, enqueue) with the execution plan. You use SAT for the overall picture and ST05 for SQL detail.
+
+**Q: How do you process 50 million records in a batch job without running out of memory and within a time window?**
+A: Use a cursor with PACKAGE SIZE (WITH HOLD if committing), FREE per package, persist progress, and parallelise by key ranges with aRFC/background jobs sized with Basis. Push aggregation to the DB, and avoid holding the full result set.
+
+**Q: When would a secondary index not help?**
+A: Low selectivity fields (status with few values), a WHERE clause not using the leading index fields, functions on columns, or HANA column store tables (where secondary indexes are rarely needed and add memory/insert cost).
+
+**Q: What is SQLM and why use it before optimising?**
+A: The SQL Monitor collects production SQL runtime statistics with low overhead. Combined with SWLT it shows which statements actually consume time in production, so you optimise by impact rather than by static code findings.

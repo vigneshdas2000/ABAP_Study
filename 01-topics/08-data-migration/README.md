@@ -1,6 +1,7 @@
 # 08 · Data Migration (BDC, LSMW, BAPI, Migration Cockpit)
 
 > Status: ☐ Notes read · ☐ Revised · ☐ Interview-ready
+> Level: basics first, then **Deep dive (5+ years)** and **Senior interview Q&A** at the end.
 
 Uploading legacy or bulk data into SAP is the **"C" (Conversions) in RICEF**.
 
@@ -107,7 +108,7 @@ Predefined **migration objects** (customer/BP, material, open items…), staging
 
 ---
 
-## Interview Q&A
+## Interview Q&A (basics)
 **Q: Why prefer BAPI over BDC?**
 A: BAPIs don't depend on screens (so they're upgrade-safe and faster), have a stable interface, return structured messages, support commit control, and can be called remotely.
 
@@ -125,3 +126,53 @@ A: BAPIs don't commit, so the caller does. WAIT = 'X' waits for the update task 
 
 **Q: What are X-structures in BAPIs?**
 A: Flag structures (e.g. POHEADERX) where you set 'X' for each field you want changed, so the BAPI distinguishes "set to blank" from "not supplied".
+
+---
+
+## Deep dive (5+ years)
+
+### Migration strategy (what leads decide)
+- **Approach by object**: master data first (org structures/config → BP/customer/vendor → material → BOM/routing → prices), then open transactional items (open POs/SOs, open AR/AP items, GL balances, stock), with **cut-over sequencing** and reconciliation reports for each.
+- **Tool selection in S/4**: the **Migration Cockpit** (file/staging tables or a direct transfer from SAP ECC) is the standard. For custom objects use the **Migration Object Modeler (LTMOM)** or a custom BAPI program. Avoid BDC for objects with an API.
+- **Data quality**: extract → cleanse (duplicates, mandatory fields, mappings like old to new GL accounts / payment terms) → mapping tables (value mapping maintained by functional teams) → simulate → load → reconcile.
+- **Mock loads**: at least 2–3 mock cycles with timing measurement, to plan the cut-over window (hours per object, parallelism).
+
+### High-volume loading techniques
+- **Parallel processing**: split by key range or packet and process with aRFC (`STARTING NEW TASK ... DESTINATION IN GROUP`), using `SPBT_INITIALIZE` to get free resources and `WAIT UNTIL` with a counter, or with parallel background jobs.
+- **Commit strategy**: commit per document (simple, slower) vs per package. BAPIs require BAPI_TRANSACTION_COMMIT per logical unit. A failure in a package shouldn't roll back successes.
+- **Restartability**: a status table per record (new / processed / error + message), so a rerun processes only the remainder. It's essential for loads over many hours.
+- **Number assignment**: internal vs external numbers (keep legacy numbers?), and number range buffering impact.
+- **Locking contention**: parallel BAPIs on the same material/customer lock each other (`foreign lock`), so packetise by the locked object.
+- Turn off unnecessary follow-on processing during the load (output determination, workflows, change pointers, credit checks) with functional agreement.
+
+### BAPI expertise
+- **Extension parameters**: `EXTENSIONIN` (BAPIPAREX) with the structure name, e.g. `BAPI_TE_MEPOITEM` + `BAPI_TE_MEPOITEMX`, mapped to customer fields (CI include). The container is 960 characters, split into VALUEPART1–4. Use `cl_abap_container_utilities=>fill_container_c` for non-character types.
+- **Test run** parameters (`TESTRUN`, `SIMULATION`) for validation passes.
+- **BAPI buffer issues**: some BAPIs buffer data across calls in the same session (e.g. material/PO BAPIs). Call `BAPI_TRANSACTION_COMMIT` and refresh FMs, or process each document in a fresh session (RFC DESTINATION 'NONE').
+- **Messages**: evaluate all RETURN rows (E and A types). Some BAPIs return success with warnings, and some return errors in other tables (e.g. `RETURN` vs `MESSAGES`).
+- Where no BAPI exists: look for **released class APIs** (S/4: e.g. `CL_MD_BP_MAINTAIN` for BP, the RAP BO interface via EML for released objects like `I_PurchaseOrderTP_2`), **IDoc inbound FMs** (callable with `IDOC_INBOUND_SINGLE`), **direct input** programs (legacy, e.g. RMDATIND), and BDC last.
+
+### S/4HANA specifics
+- **Business partner** migration: customer/vendor → BP via CVI. Number ranges and BP grouping must be aligned. Load via the Migration Cockpit BP objects or `CL_MD_BP_MAINTAIN=>maintain`.
+- **Material**: 40-character MATNR, plus extended field lengths in interfaces.
+- **Finance**: open items and balances go to ACDOCA. Asset migration has its own objects. Reconcile with standard reports.
+- **Brownfield conversion** (system conversion) keeps data. Data migration only applies to greenfield or selective transitions (SNP/Datavard-style tools for selective data transition).
+
+## Senior interview Q&A
+**Q: You need to load 5 million open sales order items in a 10-hour cut-over window. How do you design it?**
+A: Use the standard Migration Cockpit object if available, otherwise a BAPI-based program. Packetise by sales org/customer to avoid lock conflicts, run parallel aRFC tasks sized with Basis (available dialog work processes), keep a status table for restartability, and commit per document. Disable output/credit checks with functional sign-off, measure throughput in mock loads to size the parallelism, and run reconciliation reports afterwards.
+
+**Q: How do you pass custom fields through BAPI_PO_CREATE1?**
+A: Extend CI_EKPODB (the table) and BAPI_TE_MEPOITEM/X (the BAPI extension structures), then fill EXTENSIONIN with STRUCTURE = 'BAPI_TE_MEPOITEM' and the values in VALUEPART (plus the X structure). Sometimes BADI ME_BAPI_PO_CUST is needed to map them.
+
+**Q: A BAPI works for the first document but fails or produces wrong data for the next ones in the same loop. Why?**
+A: The BAPI keeps buffered data (global data in its function group) across calls. Call BAPI_TRANSACTION_COMMIT (WAIT) after each document plus the relevant refresh FM, or isolate calls in a new session.
+
+**Q: How do you make a long-running load restartable?**
+A: Persist the status per record (key, status, message, timestamp). The program selects only open or error records on rerun, commits status updates together with each document, and uses idempotent logic (check existence before create).
+
+**Q: Migration Cockpit staging tables vs files?**
+A: Files (XML/Excel templates) are limited in size and better for small or medium volumes and business-maintained data. Staging tables (in the HANA DB) are for large volumes, filled by ETL tools (SAP Data Services, SLT) or SQL. Direct transfer pulls from an SAP source system.
+
+**Q: Why not use LSMW in S/4HANA?**
+A: It's not recommended or supported for many objects (it isn't adapted to the simplified data model, like BP and the 40-character material). Use the Migration Cockpit, which uses released APIs and is maintained by SAP.

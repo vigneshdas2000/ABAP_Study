@@ -84,7 +84,7 @@ for d in sorted(os.listdir(tdir)):
         t = re.sub(r"\s+—\s+.*$", "", t)            # drop "— SE11" style suffix
         add("t" + d, "Topics", t.replace(" · ", " "), f"01-topics/{d}/README.md", "topic")
 
-prep_order = ["study-plan", "conceptual-qa", "scenario-based", "tricky-questions",
+prep_order = ["study-plan", "conceptual-qa", "scenario-based", "tricky-questions", "senior-lead-questions",
               "coding-exercises", "project-based", "rapid-revision"]
 pdir = os.path.join(ROOT, "04-interview-prep")
 files = [f[:-3] for f in os.listdir(pdir) if f.endswith(".md")]

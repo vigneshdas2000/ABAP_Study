@@ -1,6 +1,7 @@
 # 07 · Forms (SAPscript, SmartForms, Adobe Forms)
 
 > Status: ☐ Notes read · ☐ Revised · ☐ Interview-ready
+> Level: basics first, then **Deep dive (5+ years)** and **Senior interview Q&A** at the end.
 
 ---
 
@@ -76,7 +77,7 @@ Application (V1 sales, V3 billing, ME purchasing…) → output type → driver 
 - Loops in the form doing DB selects: fetch everything in the driver program instead.
 - Page overflow issues: the main window must be used for data that flows across pages.
 
-## Interview Q&A
+## Interview Q&A (basics)
 **Q: SAPscript vs SmartForms?**
 A: SAPscript is client-dependent, text-based, allows multiple main windows, and all logic sits in the driver program. SmartForms are client-independent, graphical, generate an FM, allow one main window per page, and support logic inside the form.
 
@@ -94,3 +95,54 @@ A: A table handles a variable number of rows (internal table data). A template i
 
 **Q: Where do you configure which form prints for a sales order?**
 A: In NACE: the output type's processing routine (driver program, FORM routine, form name), plus condition records (VV11 etc.).
+
+---
+
+## Deep dive (5+ years)
+
+### Output management architecture
+- **ECC / classic: NAST-based output control (message control)**. Condition technique: output type → access sequence → condition records (e.g. VV11 for sales). It creates NAST entries, processed by **RSNAST00** or immediately; the processing routine is the program + FORM (`ENTRY` with `return_code` and `us_screen`). Medium: print (1), fax (2), EDI (6), email (5/external send), special function (8).
+- **S/4HANA output management**: new framework, with determination via **BRF+** (decision tables per application object type), output request items (`APOC_D_OR_ITEM`), output channels (print, email, XML, IDoc), forms mostly **Adobe Forms with a gateway-based OData form data provider** (*form templates* uploaded via the "Maintain Form Templates" Fiori app), and email templates. Some apps (billing, purchasing) still allow switching back to NAST (an SPRO setting). A senior must know which framework their system uses per application.
+- **Adobe Document Services (ADS)**: needs the Java stack/ADS or a cloud service (SAP Forms service by Adobe on BTP). Configuration problems (`FPCONNECT`, ADS user, SSL) are a frequent cause of "the form doesn't print".
+
+### Forms performance & design rules
+- All data fetched in the **driver program / interface** in one go. No SELECTs inside form loops. Pass prepared tables (headers, items, totals, texts).
+- Texts: standard texts (SO10) or include texts (`READ_TEXT`) for multilingual content. Translation via SE63 (forms) and SO10 per language.
+- Mass printing: batch output via RSNAST00 or output request jobs, spool per document vs collective spool, and the PDF size.
+- **Barcodes, QR codes** (SE73 barcodes in SAPscript/SmartForms; native in Adobe), **logos** (SE78, BDS graphics), **fonts and Unicode** (e.g. Devanagari/Chinese need suitable device types: SWINCF / PDFUC / Adobe font settings).
+
+### SmartForms details seniors get asked
+- Page protection (protected block), page break (`Command` node: go to new page), conditional pages (copy windows, final window for totals that need the full page count, `&SFSY-FORMPAGES&`).
+- **Totals and carry-forward**: calculate in the table's calculations tab or program lines, and show subtotals in the footer.
+- Multiple forms in one spool: `control_parameters-no_open` / `no_close` across calls, so many documents go into one spool request.
+- Debugging the generated FM: `/1BCDWB/SF*`, or a breakpoint in program lines.
+
+### Adobe Forms details
+- Interface types: **ABAP dictionary-based**, **XML schema-based** (for Gateway/S/4 output management), and **smart forms compatible**.
+- The context maps interface data to the layout. Conditions and loops can be in the context.
+- Scripting: FormCalc (simple) or JavaScript for dynamic visibility, totals and pagination.
+- **Interactive forms** (fillable PDF, offline) with data extraction back into ABAP (`FP_*` via PDF object `CL_FP_PDF_OBJECT` / IF_FP_PDF_OBJECT).
+- Output parameters: `getpdf = 'X'` to receive the PDF xstring (for email/archiving), and `fp_outputparams-nodialog`.
+
+### Archiving & email of documents
+- Archive output via **ArchiveLink** (`ARCHIV_CREATE_OUTGOING_WITH_OUT`, archive device), and link to the business object (OAC3 link tables).
+- Email PDF via CL_BCS with the address from BP/customer master (ADR6), with fallback rules and SOST monitoring.
+
+## Senior interview Q&A
+**Q: An invoice output isn't printed for some billing documents. How do you troubleshoot?**
+A: Check the output log in the document (VF03 → Output → processing log). Check whether the output was determined at all (condition records, access sequence, requirement routine), the NAST status (0 not processed, 1 OK, 2 error), whether the dispatch time is 1 (batch, so RSNAST00 needs to run) vs 4 (immediately), and printer/spool/ADS errors. In S/4, check the output request items and BRF+ determination in the Output Parameter Determination app.
+
+**Q: How do you send 10,000 invoices as PDF emails at month-end efficiently?**
+A: Process in a background job (RSNAST00 / output requests) with parallel processing. Generate the PDF via getpdf/getotf, send via CL_BCS with one commit per document or per package, and monitor SOST. Ensure no SELECTs in form loops and reuse the form FM name lookup.
+
+**Q: How do you print several sales orders in a single spool request with a SmartForm?**
+A: Call the form FM once per document, setting control_parameters-no_open = 'X' for all but the first and no_close = 'X' for all but the last.
+
+**Q: What changes with S/4HANA output management?**
+A: BRF+-based determination instead of NAST condition records (for supported applications), output requests, Adobe forms with gateway-based OData form data providers, email templates, and Fiori apps for monitoring. Custom fields need extension of the form data provider (CDS / OData extension).
+
+**Q: Why might an Adobe form work in DEV but fail in QAS?**
+A: ADS connection configuration differs (the FP_ADS destination in SM59, ADS user password, SSL certificates, a Java stack down). Test with FP_TEST_00 / FP_CHECK_DESTINATION_SERVICE.
+
+**Q: How do you handle multilingual forms?**
+A: Keep static texts as text modules / SO10 texts and translate them (SE63, SO10 per language). Pass the document language (customer language) to the form, and use language-dependent master data texts.
